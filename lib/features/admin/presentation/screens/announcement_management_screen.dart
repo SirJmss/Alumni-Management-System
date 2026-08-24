@@ -4,24 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:alumni/core/constants/app_colors.dart';
-
-// ══════════════════════════════════════════════════════════════════════════
-//  ROLE PERMISSIONS
-// ══════════════════════════════════════════════════════════════════════════
-enum StaffRole { admin, registrar, moderator, unknown }
-
-extension StaffRoleX on StaffRole {
-  bool get canManageAnnouncements => this == StaffRole.admin || this == StaffRole.moderator;
-
-  static StaffRole from(String? raw) {
-    switch (raw?.toLowerCase().trim()) {
-      case 'admin':     return StaffRole.admin;
-      case 'registrar': return StaffRole.registrar;
-      case 'moderator': return StaffRole.moderator;
-      default:          return StaffRole.unknown;
-    }
-  }
-}
+import 'package:alumni/features/admin/presentation/components/sidebar.dart';
 
 class AnnouncementManagementScreen extends StatefulWidget {
   const AnnouncementManagementScreen({super.key});
@@ -38,22 +21,28 @@ class _AnnouncementManagementScreenState
   String _adminName = 'Admin';
   String _adminRole = 'ADMIN';
   StaffRole _role = StaffRole.unknown;
+  bool _roleLoading = true; // FIX 1: was a global `bool _roleLoaded = false;`
 
   @override
   void initState() {
+
+
     super.initState();
     _loadAdminName();
   }
 
   Future<void> _loadAdminName() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    if (user == null) {
+      if (mounted) setState(() => _roleLoading = false);
+      return;
+    }
     try {
       final doc = await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
           .get();
-      if (doc.exists && mounted) {
+      if (mounted) {
         setState(() {
           _adminName = doc.data()?['name']?.toString() ??
               doc.data()?['fullName']?.toString() ??
@@ -61,9 +50,12 @@ class _AnnouncementManagementScreenState
               'Admin';
           _adminRole = doc.data()?['role']?.toString().toUpperCase() ?? 'ADMIN';
           _role = StaffRoleX.from(doc.data()?['role']?.toString());
+          _roleLoading = false; // FIX 1: flip after load
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _roleLoading = false); // FIX 1: flip on error too
+    }
   }
 
   Stream<QuerySnapshot> get _stream {
@@ -440,7 +432,17 @@ class _AnnouncementManagementScreenState
 
   @override
   Widget build(BuildContext context) {
-    // ─── Role-based access guard ───
+    // FIX 2: split into two clean if-blocks instead of the broken merged widget
+    if (_roleLoading) {
+      return const Scaffold(
+        backgroundColor: AppColors.softWhite,
+        body: Center(
+          child: CircularProgressIndicator(
+              color: AppColors.brandRed, strokeWidth: 2.5),
+        ),
+      );
+    }
+
     if (!_role.canManageAnnouncements) {
       return Scaffold(
         backgroundColor: AppColors.softWhite,
@@ -502,173 +504,13 @@ class _AnnouncementManagementScreenState
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+
           // ─── Sidebar ───
-          Container(
-            width: 280,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(
-                  right: BorderSide(
-                      color: AppColors.borderSubtle,
-                      width: 0.5)),
-            ),
-            child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'ALUMNI',
-                        style:
-                            GoogleFonts.cormorantGaramond(
-                          fontSize: 22,
-                          letterSpacing: 6,
-                          color: AppColors.brandRed,
-                          fontWeight: FontWeight.w300,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'ARCHIVE PORTAL',
-                        style: GoogleFonts.inter(
-                          fontSize: 9,
-                          letterSpacing: 2,
-                          color: AppColors.mutedText,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 32),
-                    child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
-                      children: [
-                        _sidebarSection('NETWORK', [
-                          _sidebarItem('Overview',
-                              route: '/admin_dashboard'),
-                        ]),
-                        const SizedBox(height: 32),
-                        _sidebarSection('ENGAGEMENT', [
-                          _sidebarItem(
-                              'Career Milestones',
-                              route: '/career_milestones'),
-                        ]),
-                        const SizedBox(height: 32),
-                        _sidebarSection(
-                            'ADMIN FEATURES', [
-                          _sidebarItem(
-                              'User Verification & Moderation',
-                              route:
-                                  '/user_verification_moderation'),
-                          _sidebarItem('Event Planning',
-                              route: '/event_planning'),
-                          _sidebarItem(
-                              'Job Board Management',
-                              route:
-                                  '/job_board_management'),
-                          _sidebarItem('Growth Metrics',
-                              route: '/growth_metrics'),
-                          _sidebarItem(
-                              'Announcement Management',
-                              route:
-                                  '/announcement_management',
-                              isActive: true),
-                        ]),
-                      ],
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(32),
-                  decoration: BoxDecoration(
-                    border: Border(
-                        top: BorderSide(
-                            color: AppColors.borderSubtle
-                                .withOpacity(0.3))),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 16,
-                            backgroundColor:
-                                AppColors.brandRed,
-                            child: Text(
-                              _adminName.isNotEmpty
-                                  ? _adminName[0]
-                                      .toUpperCase()
-                                  : 'A',
-                              style: GoogleFonts
-                                  .cormorantGaramond(
-                                      color: Colors.white,
-                                      fontSize: 14),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment
-                                      .start,
-                              children: [
-                                Text(
-                                  _adminName.isNotEmpty
-                                      ? _adminName
-                                      : 'Admin',
-                                  style: GoogleFonts.inter(
-                                      fontSize: 12,
-                                      fontWeight:
-                                          FontWeight.bold),
-                                  maxLines: 1,
-                                  overflow:
-                                      TextOverflow.ellipsis,
-                                ),
-                                Text('NETWORK OVERSEER',
-                                    style: GoogleFonts.inter(
-                                        fontSize: 9,
-                                        color: AppColors
-                                            .mutedText)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-                      TextButton(
-                        onPressed: () async {
-                          await FirebaseAuth.instance
-                              .signOut();
-                          if (mounted) {
-                            Navigator
-                                .pushReplacementNamed(
-                                    context, '/login');
-                          }
-                        },
-                        child: Text(
-                          'DISCONNECT',
-                          style: GoogleFonts.inter(
-                              fontSize: 10,
-                              letterSpacing: 2,
-                              color: AppColors.mutedText,
-                              fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+                    Sidebar(
+            activeRoute: '/announcement_management',
+            role: _role,
+            adminName: _adminName,
+            adminRole: _adminRole,
           ),
 
           // ─── Main content ───
@@ -1223,49 +1065,4 @@ class _AnnouncementManagementScreenState
     );
   }
 
-  // ─── Sidebar helpers ───
-  Widget _sidebarSection(
-      String title, List<Widget> items) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title,
-            style: GoogleFonts.inter(
-              fontSize: 10,
-              letterSpacing: 2,
-              fontWeight: FontWeight.bold,
-              color: AppColors.mutedText.withOpacity(0.7),
-            )),
-        const SizedBox(height: 16),
-        ...items,
-      ],
-    );
-  }
-
-  Widget _sidebarItem(String label,
-      {String? route, bool isActive = false}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: GestureDetector(
-        onTap: route != null && !isActive
-            ? () => Navigator.pushNamed(context, route)
-            : null,
-        child: MouseRegion(
-          cursor: route != null && !isActive
-              ? SystemMouseCursors.click
-              : SystemMouseCursors.basic,
-          child: Text(label,
-              style: GoogleFonts.inter(
-                fontSize: 13.5,
-                color: isActive
-                    ? AppColors.brandRed
-                    : AppColors.darkText,
-                fontWeight: isActive
-                    ? FontWeight.w600
-                    : FontWeight.w400,
-              )),
-        ),
-      ),
-    );
-  }
 }

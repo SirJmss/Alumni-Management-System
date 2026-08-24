@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:alumni/core/constants/app_colors.dart';
+import 'package:alumni/features/admin/presentation/components/sidebar.dart';
 import 'package:alumni/features/admin/presentation/screens/admin_post_approval.dart';
 import 'package:alumni/features/gallery/presentation/screens/gallery_screen.dart'
     show AdminAchievementQueue;
@@ -32,6 +33,7 @@ class _AdminDashboardWebState extends State<AdminDashboardWeb> {
   // ─── Admin profile ───
   String _adminName = 'Admin';
   String _adminRole = 'ADMIN';
+  StaffRole _role   = StaffRole.unknown;
 
   // ─── Post queue sub-tab: 0 = Feed Posts, 1 = Gallery Achievements ───
   int _postQueueTab = 0;
@@ -61,11 +63,12 @@ class _AdminDashboardWebState extends State<AdminDashboardWeb> {
         final adminDoc = await fs.collection('users').doc(uid).get();
         if (adminDoc.exists && mounted) {
           final d = adminDoc.data()!;
-          _adminName = d['name']?.toString() ??
+                  _adminName = d['name']?.toString() ??
               d['fullName']?.toString() ??
               FirebaseAuth.instance.currentUser?.displayName ??
               'Admin';
           _adminRole = d['role']?.toString().toUpperCase() ?? 'ADMIN';
+          _role      = StaffRoleX.from(d['role']?.toString());
         }
       }
 
@@ -370,129 +373,15 @@ class _AdminDashboardWebState extends State<AdminDashboardWeb> {
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildSidebar(),
-          Expanded(child: _buildMainContent()),
+                    Sidebar(
+            activeRoute: '/admin_dashboard',
+            role: _role,
+            adminName: _adminName,
+            adminRole: _adminRole,
+          ),
+          Expanded(child: _buildMainContent()), 
         ],
       ),
-    );
-  }
-
-  // ══════════════════════════════════════════════════════
-  //  SIDEBAR
-  // ══════════════════════════════════════════════════════
-
-  Widget _buildSidebar() {
-    return Container(
-      width: 280,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(right: BorderSide(color: AppColors.borderSubtle, width: 0.5)),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('ALUMNI',
-                style: GoogleFonts.cormorantGaramond(
-                    fontSize: 22, letterSpacing: 6,
-                    color: AppColors.brandRed, fontWeight: FontWeight.w300)),
-            const SizedBox(height: 6),
-            Text('ARCHIVE PORTAL',
-                style: GoogleFonts.inter(
-                    fontSize: 9, letterSpacing: 2,
-                    color: AppColors.mutedText, fontWeight: FontWeight.bold)),
-          ]),
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _sidebarSection('NETWORK', [
-                  _sidebarItem('Overview', isActive: true),
-                ]),
-                const SizedBox(height: 32),
-                _sidebarSection('ENGAGEMENT', [
-                  _sidebarItem('Career Milestones',
-                      route: '/career_milestones'),
-                ]),
-                const SizedBox(height: 32),
-                _sidebarSection('ADMIN FEATURES', [
-                  _sidebarItem('User Verification & Moderation',
-                      route: '/user_verification_moderation'),
-                  _sidebarItem('Event Planning',
-                      route: '/event_planning'),
-                  _sidebarItem('Job Board Management',
-                      route: '/job_board_management'),
-                  _sidebarItem('Growth Metrics',
-                      route: '/growth_metrics'),
-                  _sidebarItem('Announcement Management',
-                      route: '/announcement_management'),
-
-                  // ── Post Approval with live combined badge ──────
-                  _sidebarItemWithBadge(
-                    label: 'Post Approval',
-                    route: '/post_approval',
-                    badge: const CombinedPendingBadge(),
-                  ),
-                ]),
-              ],
-            ),
-          ),
-        ),
-
-        // ─── Footer ───
-        Container(
-          padding: const EdgeInsets.all(32),
-          decoration: BoxDecoration(
-            border: Border(
-                top: BorderSide(color: AppColors.borderSubtle.withOpacity(0.3))),
-          ),
-          child: Column(children: [
-            Row(children: [
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: AppColors.brandRed.withOpacity(0.1),
-                child: Text(_adminName[0].toUpperCase(),
-                    style: GoogleFonts.cormorantGaramond(
-                        color: AppColors.brandRed, fontSize: 14)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_adminName,
-                      style: GoogleFonts.inter(
-                          fontSize: 12, fontWeight: FontWeight.bold),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                  Text(_adminRole,
-                      style: GoogleFonts.inter(
-                          fontSize: 9, color: AppColors.mutedText)),
-                ]),
-              ),
-            ]),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton.icon(
-                onPressed: () async {
-                  await FirebaseAuth.instance.signOut();
-                  if (mounted) {
-                    Navigator.pushNamedAndRemoveUntil(
-                        context, '/login', (r) => false);
-                  }
-                },
-                icon: const Icon(Icons.logout,
-                    size: 13, color: AppColors.mutedText),
-                label: Text('DISCONNECT',
-                    style: GoogleFonts.inter(
-                        fontSize: 10, letterSpacing: 2,
-                        color: AppColors.mutedText, fontWeight: FontWeight.bold)),
-              ),
-            ),
-          ]),
-        ),
-      ]),
     );
   }
 
@@ -1247,64 +1136,4 @@ class _AdminDashboardWebState extends State<AdminDashboardWeb> {
     );
   }
 
-  Widget _sidebarSection(String title, List<Widget> items) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title,
-          style: GoogleFonts.inter(
-              fontSize: 10, letterSpacing: 2,
-              fontWeight: FontWeight.bold,
-              color: AppColors.mutedText.withOpacity(0.7))),
-      const SizedBox(height: 16),
-      ...items,
-    ]);
-  }
-
-  Widget _sidebarItem(String label,
-      {String? route, bool isActive = false}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: GestureDetector(
-        onTap: route != null && !isActive
-            ? () => Navigator.pushNamed(context, route)
-            : null,
-        child: MouseRegion(
-          cursor: route != null && !isActive
-              ? SystemMouseCursors.click
-              : SystemMouseCursors.basic,
-          child: Text(label,
-              style: GoogleFonts.inter(
-                  fontSize: 13.5,
-                  color: isActive ? AppColors.brandRed : AppColors.darkText,
-                  fontWeight:
-                      isActive ? FontWeight.w600 : FontWeight.w400)),
-        ),
-      ),
-    );
-  }
-
-  /// Sidebar item with an inline live badge widget on the right
-  Widget _sidebarItemWithBadge({
-    required String label,
-    required String route,
-    required Widget badge,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: GestureDetector(
-        onTap: () => Navigator.pushNamed(context, route),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Row(children: [
-            Text(label,
-                style: GoogleFonts.inter(
-                    fontSize: 13.5,
-                    color: AppColors.darkText,
-                    fontWeight: FontWeight.w400)),
-            const SizedBox(width: 8),
-            badge,
-          ]),
-        ),
-      ),
-    );
-  }
 }
